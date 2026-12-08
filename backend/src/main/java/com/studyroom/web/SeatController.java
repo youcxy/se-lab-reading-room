@@ -3,10 +3,10 @@ package com.studyroom.web;
 import com.studyroom.common.ApiResult;
 import com.studyroom.service.ReservationService;
 import com.studyroom.service.SeatService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,15 +19,14 @@ import java.util.Map;
 @RequestMapping("/api")
 public class SeatController {
 
-    public record ReserveRequest(long userId) {
-    }
-
     private final SeatService seats;
     private final ReservationService reservations;
+    private final SessionAuth auth;
 
-    public SeatController(SeatService seats, ReservationService reservations) {
+    public SeatController(SeatService seats, ReservationService reservations, SessionAuth auth) {
         this.seats = seats;
         this.reservations = reservations;
+        this.auth = auth;
     }
 
     @GetMapping("/room")
@@ -51,7 +50,7 @@ public class SeatController {
 
     @PostMapping("/seats/{seatId}/reserve")
     public ApiResult<ReservationService.Reservation> reserve(@PathVariable long seatId,
-                                                             @RequestBody ReserveRequest request) {
-        return ApiResult.ok(reservations.reserve(request.userId(), seatId));
+                                                             HttpServletRequest request) {
+        return ApiResult.ok(reservations.reserve(auth.requireUser(request).id(), seatId));
     }
 }

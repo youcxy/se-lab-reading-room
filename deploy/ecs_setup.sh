@@ -100,7 +100,7 @@ SQL
 if [[ ! -f "$STAMP" ]]; then
   mysql --default-character-set=utf8mb4 -u root < "$APP/sql/init.sql"
   touch "$STAMP"
-  ok 'init.sql 已执行（10 座位、7 账号、单价 4.00）'
+  ok 'init.sql 已执行（10 座位、8 账号、单价 4.00）'
 else
   ok '数据库已初始化过，跳过 init.sql（保留演示数据）'
 fi
@@ -208,8 +208,6 @@ printf '  /api/health(80) : '; curl -s --max-time 8 http://127.0.0.1/api/health 
 printf '  云端计费        : '; curl -s --max-time 8 -X POST -H 'Content-Type: application/json' \
   -d '{"unitPrice":4.00,"minutes":30}' http://127.0.0.1/api/cloud/quote || true; echo
 printf '  计费通路        : '; curl -s --max-time 8 http://127.0.0.1/api/cloud/status || true; echo
-printf '  定时释放        : '; curl -s --max-time 8 -X POST -H 'Content-Type: application/json' \
-  -d '{}' http://127.0.0.1/api/timeout/run || true; echo
 
 # ---------------------------------------------------------------------------
 # 7. 收尾提示

@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,19 +26,20 @@ public class DashboardService {
 
     private final JdbcTemplate jdbc;
     private final SeatService seats;
+    private final ClockService clock;
 
-    public DashboardService(JdbcTemplate jdbc, SeatService seats) {
+    public DashboardService(JdbcTemplate jdbc, SeatService seats, ClockService clock) {
         this.jdbc = jdbc;
         this.seats = seats;
+        this.clock = clock;
     }
 
     public Summary summary(String fromText, String toText) {
-        String from = fromText == null || fromText.isBlank() ? LocalDateTime.now().format(FMT) : fromText;
+        String from = fromText == null || fromText.isBlank() ? clock.now().format(FMT) : fromText;
         String to = toText == null || toText.isBlank() ? from : toText;
         if (to.compareTo(from) < 0) {
             throw new BizException("结束日期不能早于开始日期");
         }
-        Map<String, Object> params = new LinkedHashMap<>();
         String range = "created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)";
 
         Integer orders = jdbc.queryForObject(
@@ -72,7 +72,7 @@ public class DashboardService {
 
     /** 订单明细，用于看板“可展开核对”。 */
     public List<Map<String, Object>> orders(String from, String to) {
-        String f = from == null || from.isBlank() ? LocalDateTime.now().format(FMT) : from;
+        String f = from == null || from.isBlank() ? clock.now().format(FMT) : from;
         String t = to == null || to.isBlank() ? f : to;
         return jdbc.query("""
                 SELECT o.order_no AS orderNo, u.display_name AS user, o.kind AS kind,

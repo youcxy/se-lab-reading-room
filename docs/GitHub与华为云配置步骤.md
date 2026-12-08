@@ -5,6 +5,68 @@
 
 ---
 
+
+## 已部署 ECS 的增量更新
+
+这次更新同时涉及后端和前端。账单使用现有表结构，无需迁移或导入初始化 SQL。下列命令适用于本仓库安装脚本使用的 `/opt/studyroom` 目录和 `studyroom` 服务。已有域名、HTTPS 和云端计费配置继续由现有 Nginx 与 systemd 配置提供。
+
+### 提交并构建
+
+从 Git 仓库根目录（本地工作区中的 `code`）提交这次修改。先检查 `git status`，确认只提交本次源码、测试脚本与文档。若团队通过 PR 合并，先推送自己的分支。GitHub 提交与 ECS 服务更新是两个步骤。
+
+使用 JDK 21、Maven 和 Node.js 在有项目依赖的构建机上运行。Windows PowerShell 可在各目录分别运行对应命令。
+
+```bash
+mvn -B -f backend/pom.xml clean package
+cd frontend/reading-room-front
+npm ci
+npm run build
+tar -czf studyroom-frontend.tar.gz -C dist .
+```
+
+将 `backend/target/studyroom-backend-1.0.0.jar` 和 `frontend/reading-room-front/studyroom-frontend.tar.gz` 上传到 ECS 登录账号的主目录。只使用该账号能够访问的 SSH 密钥或现有登录方式。
+
+生产构建默认隐藏一键演示登录。封闭课程演示环境可在构建前把 `VITE_STUDYROOM_DEMO` 设为 `true`。公网部署应先更换初始化账号的演示口令，包括店长账号。
+
+### 替换部署产物
+
+在 ECS 上以刚才上传文件的账号执行。备份目录包含更新前的 JAR 和完整前端。数据库延续现有数据，发布时跳过 `ecs_setup.sh` 和 `sql/init.sql`。
+
+```bash
+set -e
+backup="/opt/studyroom-backup-$(date +%Y%m%d-%H%M%S)"
+sudo mkdir -p "$backup"
+sudo cp -a /opt/studyroom/backend/studyroom-backend-1.0.0.jar "$backup/"
+sudo cp -a /opt/studyroom/frontend "$backup/"
+sudo install -m 0644 "$HOME/studyroom-backend-1.0.0.jar" /opt/studyroom/backend/studyroom-backend-1.0.0.jar
+sudo systemctl restart studyroom
+for attempt in $(seq 1 30); do
+  if curl -fsS -o /dev/null http://127.0.0.1:8080/api/health; then break; fi
+  sleep 2
+done
+curl -fsS http://127.0.0.1:8080/api/health
+sudo tar -xzf "$HOME/studyroom-frontend.tar.gz" -C /opt/studyroom/frontend
+echo "备份目录 $backup"
+```
+
+更新后在浏览器刷新并重新登录。若启动失败，用 `sudo journalctl -u studyroom -n 80 --no-pager` 查看日志。回滚时从备份目录把旧 JAR 和前端文件拷回对应位置，再重启 `studyroom`。
+
+### 月卡和 FunctionGraph
+
+- 月卡默认 99 元，有效期自购买日到下月对应日期的前一天（含）。修改价格时，在现有 `/etc/studyroom/cloud.env` 增加 `STUDY_MONTHLY_CARD_PRICE=99.00` 并重启后端。
+- 后端约每 10 秒自动巡检预约。若原来的 FunctionGraph 超时触发器还启用，给 ECS 环境文件增加 `STUDY_TIMEOUT_TRIGGER_TOKEN`，并在超时函数环境变量里把 `TRIGGER_TOKEN` 设为同一个随机值。现有函数已会发送 `X-Trigger-Token`，配置后重启 ECS 后端即可。若只使用 ECS 自动巡检，可关闭旧的超时触发器；计费函数照常使用。
+- 确认网站通过 HTTPS 访问后，可在 ECS 环境文件设置 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true` 并重启，让浏览器只通过 HTTPS 发送会话 Cookie。
+
+### 演示数据恢复
+
+仅在独立演示数据库环境设置 `STUDY_DEMO_RESET_ENABLED=true`，然后重启后端。店长登录后可以在经营看板顶部点「恢复演示数据」并确认。恢复会清空预约、账单、信用流水、投诉和调价记录，恢复 8 个演示账号的余额、信用及卡券状态，释放座位并恢复基准价和业务时间。账号、密码和用户编号保留。执行前导出需要保存的测试记录。
+
+### 发布后验收
+
+1. 在测试数据环境，以普通自习人员预约空闲位，保持座位页面打开。到签到截止后，约 15 秒内看座位恢复空闲、信用分扣 10，并到「我的记录」核对只生成一笔违约金。也可以用另一个浏览器会话登录店长推进模拟时间，验完恢复业务时间。
+2. 用普通账号确认菜单只有座位、我的记录和投诉；直接打开 `/#/pricing` 或 `/#/dashboard` 会回到座位页。店长在占用 9/10 个座位时点击「按当前上座率调价」，确认默认单价从 4.00 变为 4.80，只出现一条变价记录。再次手工触发已经处理的超时，返回 0 条。
+3. 用余额充足、尚无有效月卡的普通账号打开「我的记录」购买，核对余额、到期日和一笔购买账单，并确认有效期内签退为 0 元。
+
 ## 一、GitHub 开启双因素认证（2FA）
 
 GitHub 现在强制 2FA，不开会导致推送失败。
@@ -164,7 +226,7 @@ ssh -T -n -i "D:/workspace/SE/Lab/.workbuddy/bin/tunnel_key" \
 | 键 | 值 |
 | --- | --- |
 | `BACKEND_BASE` | 填上面隧道给出的 `https://xxxx.app.lhr.life`（**不要带结尾斜杠**）。若隧道不可用，保留默认 `http://127.0.0.1:8080`，此时云端定时执行会报连接错误，但触发器配置本身仍有效，演示改用手工触发 |
-| `TRIGGER_TOKEN` | 可留空；若要设，需与后端约定同一个值 |
+| `TRIGGER_TOKEN` | 使用此触发器时必填，值与 ECS 的 `STUDY_TIMEOUT_TRIGGER_TOKEN` 相同 |
 
 5. **创建触发器** → **定时触发器**
    - **Cron 表达式**：`0 5 0 * * *`（6 位，第一位是秒；需求只要求「每日一次」，具体时刻不重要）

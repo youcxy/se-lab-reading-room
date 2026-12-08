@@ -6,7 +6,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 每日一次的超时释放任务（对应需求“每日一次定时触发器释放预约后 15 分钟未签到的座位”）。
+ * 定期扫描预约，释放已到签到截止时间的座位。
  * 与手工接口 POST /api/timeout/run 调用的是同一段逻辑，重复执行不会产生第二条记录。
  */
 @Component
@@ -20,9 +20,11 @@ public class TimeoutJob {
         this.reservations = reservations;
     }
 
-    @Scheduled(cron = "0 5 0 * * *")
-    public void runDaily() {
+    @Scheduled(fixedDelayString = "${app.billing.timeout-scan-delay-ms:10000}")
+    public void scanOverdue() {
         int handled = reservations.releaseOverdueAll();
-        log.info("每日超时释放任务完成，处理 {} 条", handled);
+        if (handled > 0) {
+            log.info("超时巡检处理 {} 条预约", handled);
+        }
     }
 }

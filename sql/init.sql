@@ -86,7 +86,7 @@ CREATE TABLE bill_order (
   order_no       VARCHAR(32)   NOT NULL COMMENT '账单号',
   reservation_id BIGINT        NULL COMMENT '关联预约；与 kind 组成幂等键，同一次超时/签退只允许一条',
   user_id        BIGINT        NOT NULL COMMENT '用户',
-  kind           VARCHAR(16)   NOT NULL COMMENT '类型 USAGE按分钟计费/OVERTIME超时违约金/DAY_CARD包天卡',
+  kind           VARCHAR(16)   NOT NULL COMMENT '类型 USAGE按分钟计费/OVERTIME超时违约金/DAY_CARD包天卡/MONTHLY_CARD购买月卡',
   minutes        INT           NOT NULL DEFAULT 0 COMMENT '计费分钟数',
   unit_price     DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '计费单价',
   amount         DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '金额（元，保留两位小数）',
@@ -170,7 +170,8 @@ INSERT INTO app_user (login, password, display_name, role, credit, balance, mont
  ('s004','123456','赵六','MEMBER',100,200.00,NULL,CURDATE()),
  ('s005','123456','钱七','MEMBER', 55,200.00,NULL,NULL),
  ('m001','123456','店长','MANAGER',100,0.00,NULL,NULL),
- ('a001','123456','管理员','ADMIN',100,0.00,NULL,NULL);
+ ('a001','123456','管理员','ADMIN',100,0.00,NULL,NULL),
+ ('s006','123456','负余额测试','MEMBER',100,-5.00,NULL,NULL);
 
 DELETE FROM reservation;
 DELETE FROM bill_order;

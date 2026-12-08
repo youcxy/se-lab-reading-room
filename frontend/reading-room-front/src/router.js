@@ -1,5 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { state } from './store'
+import { isManager, state } from './store'
 import LoginView from './views/LoginView.vue'
 import SeatsView from './views/SeatsView.vue'
 import MyView from './views/MyView.vue'
@@ -13,8 +13,8 @@ const routes = [
   { path: '/seats', component: SeatsView },
   { path: '/me', component: MyView },
   { path: '/complaints', component: ComplaintsView },
-  { path: '/dashboard', component: DashboardView },
-  { path: '/pricing', component: PricingView }
+  { path: '/dashboard', component: DashboardView, meta: { managerOnly: true } },
+  { path: '/pricing', component: PricingView, meta: { managerOnly: true } }
 ]
 
 const router = createRouter({
@@ -26,6 +26,7 @@ router.beforeEach((to) => {
   if (!to.meta.public && !state.user) {
     return { path: '/login' }
   }
+  if (to.meta.managerOnly && !isManager.value) return { path: '/seats' }
   if (to.path === '/login' && state.user) {
     return { path: '/seats' }
   }

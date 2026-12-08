@@ -2,7 +2,7 @@ package com.studyroom.web;
 
 import com.studyroom.common.ApiResult;
 import com.studyroom.service.ComplaintService;
-import com.studyroom.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,33 +18,35 @@ import java.util.List;
 @RequestMapping("/api")
 public class ComplaintController {
 
-    public record CreateRequest(long userId, String content) {
+    public record CreateRequest(String content) {
     }
 
-    public record HandleRequest(long handlerId, String result) {
+    public record HandleRequest(String result) {
     }
 
     private final ComplaintService complaints;
-    private final UserService users;
+    private final SessionAuth auth;
 
-    public ComplaintController(ComplaintService complaints, UserService users) {
+    public ComplaintController(ComplaintService complaints, SessionAuth auth) {
         this.complaints = complaints;
-        this.users = users;
+        this.auth = auth;
     }
 
     @GetMapping("/complaints")
-    public ApiResult<List<ComplaintService.Complaint>> list(@RequestParam(required = false) String status) {
-        return ApiResult.ok(complaints.list(status));
+    public ApiResult<List<ComplaintService.Complaint>> list(@RequestParam(required = false) String status, HttpServletRequest request) {
+        var user = auth.requireUser(request);
+        var list = complaints.list(status);
+        return ApiResult.ok("MANAGER".equals(user.role()) ? list
+                : list.stream().filter(complaint -> complaint.userId() == user.id()).toList());
     }
 
     @PostMapping("/complaints")
-    public ApiResult<ComplaintService.Complaint> create(@RequestBody CreateRequest request) {
-        return ApiResult.ok(complaints.create(request.userId(), request.content()));
+    public ApiResult<ComplaintService.Complaint> create(@RequestBody CreateRequest request, HttpServletRequest servletRequest) {
+        return ApiResult.ok(complaints.create(auth.requireUser(servletRequest).id(), request.content()));
     }
 
     @PostMapping("/complaints/{id}/handle")
-    public ApiResult<ComplaintService.Complaint> handle(@PathVariable long id, @RequestBody HandleRequest request) {
-        users.requireRole(request.handlerId(), "MANAGER", "ADMIN");
-        return ApiResult.ok(complaints.handle(id, request.handlerId(), request.result()));
+    public ApiResult<ComplaintService.Complaint> handle(@PathVariable long id, @RequestBody HandleRequest request, HttpServletRequest servletRequest) {
+        return ApiResult.ok(complaints.handle(id, auth.requireManager(servletRequest).id(), request.result()));
     }
 }

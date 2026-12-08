@@ -1,15 +1,15 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '../api'
-import { isManager, state } from '../store'
+import { state } from '../store'
 
 const status = ref(null)
 const changes = ref([])
 const loading = ref(false)
 const busy = ref(false)
 
-const ratePercent = computed(() => (status.value ? (Number(status.value.occupancyRate) * 100).toFixed(1) : '0.0'))
+const ratePercent = computed(() => (status.value ? (Number(status.value.occupancyRate) * 100) : 0))
 
 async function load() {
   loading.value = true
@@ -27,7 +27,7 @@ async function load() {
 async function adjust() {
   busy.value = true
   try {
-    const change = await http.post('/pricing/adjust', { operatorId: state.user.id })
+    const change = await http.post('/pricing/adjust')
     if (change) {
       ElMessage.success(`已调整：${change.oldPrice} → ${change.newPrice} 元/小时`)
     } else {
@@ -45,6 +45,8 @@ function exportCsv() {
   window.open('/api/pricing/changes/export', '_blank')
 }
 
+watch(() => state.clockRevision, () => load())
+
 onMounted(load)
 </script>
 
@@ -56,7 +58,7 @@ onMounted(load)
           <span>上座率与调价（超过 80% 单价 ×1.2）</span>
           <div>
             <el-button size="small" @click="load">刷新</el-button>
-            <el-button size="small" type="primary" :disabled="!isManager" :loading="busy" @click="adjust">
+            <el-button size="small" type="primary" :loading="busy" @click="adjust">
               按当前上座率调价
             </el-button>
             <el-button size="small" @click="exportCsv">导出变价记录 CSV</el-button>
@@ -67,7 +69,7 @@ onMounted(load)
       <el-row v-if="status" :gutter="12">
         <el-col :span="4"><el-statistic title="占用座位" :value="status.occupied" /></el-col>
         <el-col :span="4"><el-statistic title="座位总数" :value="status.total" /></el-col>
-        <el-col :span="5"><el-statistic title="上座率" :value="ratePercent" suffix="%" /></el-col>
+        <el-col :span="5"><el-statistic title="上座率" :value="ratePercent" :precision="1" suffix="%" /></el-col>
         <el-col :span="4"><el-statistic title="阈值" :value="Number(status.threshold) * 100" suffix="%" :precision="0" /></el-col>
         <el-col :span="3"><el-statistic title="当前单价" :value="Number(status.currentPrice)" :precision="2" /></el-col>
         <el-col :span="4"><el-statistic title="按上座率应为" :value="Number(status.expectedPrice)" :precision="2" /></el-col>
@@ -80,7 +82,7 @@ onMounted(load)
         :closable="false"
         :title="
           status.shouldChange
-            ? `上座率 ${ratePercent}% 已超过 80%，点“按当前上座率调价”会写一条变价记录`
+            ? `上座率 ${ratePercent.toFixed(1)}% 已超过 80%，点“按当前上座率调价”会写一条变价记录`
             : '未超过 80% 或价格已是正确值：不会产生变价记录'
         "
       />

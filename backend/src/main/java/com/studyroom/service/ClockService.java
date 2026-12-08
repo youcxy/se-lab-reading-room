@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 /**
  * 业务时间来源。演示需要“把时间往前推 15 分钟”来触发超时，
@@ -20,7 +21,7 @@ public class ClockService {
     }
 
     public LocalDateTime now() {
-        return LocalDateTime.now().plusSeconds(offsetSeconds());
+        return LocalDateTime.now(ZoneId.of("Asia/Shanghai")).plusSeconds(offsetSeconds());
     }
 
     public long offsetSeconds() {

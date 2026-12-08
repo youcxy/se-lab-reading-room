@@ -1,5 +1,10 @@
 server:
   port: 8080
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+        http-only: true
 
 spring:
   application:
@@ -17,6 +22,7 @@ app:
   billing:
     hourly-price: 4.00
     day-card-price: 30.00
+    monthly-card-price: ${STUDY_MONTHLY_CARD_PRICE:99.00}
     overtime-minutes: 15
     credit-penalty: 10
     min-credit: 60

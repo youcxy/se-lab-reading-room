@@ -15,6 +15,9 @@ http.interceptors.response.use(
     return body
   },
   (error) => {
+    if (error.response?.status === 401) {
+      window.dispatchEvent(new Event('studyroom:unauthorized'))
+    }
     const data = error.response && error.response.data
     const message = (data && data.message) || error.message || '网络异常'
     return Promise.reject(new Error(message))

@@ -1,12 +1,17 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '../api'
-import { refreshUser, state } from '../store'
+import { isMember, refreshClock, refreshUser, setUser, state } from '../store'
 
 const reservations = ref([])
 const bills = ref([])
 const loading = ref(false)
+const buying = ref(false)
+const monthlyPrice = ref(null)
+const monthlyActive = computed(() => Boolean(
+  state.user?.monthlyExpireDate && state.user.monthlyExpireDate >= state.businessTime.slice(0, 10)
+))
 
 const statusText = {
   RESERVED: '已预约',
@@ -26,24 +31,39 @@ const statusType = {
   CANCELED: 'info'
 }
 
-const kindText = { USAGE: '按分钟计费', OVERTIME: '超时违约金', DAY_CARD: '包天卡' }
+const kindText = { USAGE: '按分钟计费', OVERTIME: '超时违约金', DAY_CARD: '包天卡', MONTHLY_CARD: '购买月卡' }
 
 async function load() {
   loading.value = true
   try {
     const [res, billList] = await Promise.all([
-      http.get('/reservations', { params: { userId: state.user.id } }),
-      http.get('/bills', { params: { userId: state.user.id } })
+      http.get('/reservations'), http.get('/bills'), refreshUser(), refreshClock()
     ])
     reservations.value = res
     bills.value = billList
-    await refreshUser()
+    if (isMember.value) monthlyPrice.value = await http.get('/monthly-card')
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
     loading.value = false
   }
 }
+
+async function buyMonthlyCard() {
+  buying.value = true
+  try {
+    setUser(await http.post('/monthly-card'))
+    ElMessage.success('月卡购买成功')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message)
+    await load()
+  } finally {
+    buying.value = false
+  }
+}
+
+watch(() => state.clockRevision, () => load())
 
 onMounted(load)
 </script>
@@ -76,6 +96,20 @@ onMounted(load)
       />
     </el-card>
 
+    <el-card v-if="isMember && monthlyPrice !== null" style="margin-top: 12px">
+      <template #header>月卡</template>
+      <div class="head">
+        <span>{{ Number(monthlyPrice).toFixed(2) }} 元，从购买日起有效一个月，扣除模拟余额。</span>
+        <el-popconfirm :title="'确认用模拟余额购买月卡？'" @confirm="buyMonthlyCard">
+          <template #reference>
+            <el-button type="primary" :loading="buying" :disabled="monthlyActive">
+              {{ monthlyActive ? '月卡有效' : '购买月卡' }}
+            </el-button>
+          </template>
+        </el-popconfirm>
+      </div>
+    </el-card>
+
     <el-card style="margin-top: 12px">
       <template #header>我的预约与使用记录</template>
       <el-table :data="reservations" size="small" empty-text="还没有预约记录">
@@ -97,7 +131,7 @@ onMounted(load)
     </el-card>
 
     <el-card style="margin-top: 12px">
-      <template #header>我的费用明细（每一笔都可以与单价×分钟÷60 对上）</template>
+      <template #header>我的费用明细</template>
       <el-table :data="bills" size="small" empty-text="还没有账单">
         <el-table-column prop="orderNo" label="订单号" width="170" />
         <el-table-column label="类型" width="130">
@@ -110,7 +144,7 @@ onMounted(load)
         <el-table-column label="金额来源" width="150">
           <template #default="{ row }">
             <el-tag :type="row.source === 'CLOUD' ? 'success' : 'info'" size="small">
-              {{ row.source === 'CLOUD' ? '华为云函数计算' : '本地兜底' }}
+              {{ row.source === 'CLOUD' ? '华为云函数计算' : '本地计算' }}
             </el-tag>
           </template>
         </el-table-column>

@@ -78,6 +78,16 @@ public class SeatService {
         jdbc.update("UPDATE seat SET status = 'IN_USE', current_user_id = ?, leave_flag = 0 WHERE id = ?", userId, seatId);
     }
 
+    public void releaseReserved(long seatId, long userId) {
+        int rows = jdbc.update("""
+                UPDATE seat SET status = 'FREE', current_user_id = NULL, leave_flag = 0
+                 WHERE id = ? AND status = 'RESERVED' AND current_user_id = ?
+                """, seatId, userId);
+        if (rows == 0) {
+            throw new BizException("座位已变更，本次超时处理未执行");
+        }
+    }
+
     public void markFree(long seatId) {
         jdbc.update("UPDATE seat SET status = 'FREE', current_user_id = NULL, leave_flag = 0 WHERE id = ?", seatId);
     }

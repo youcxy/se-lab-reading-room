@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '../api'
-import { isManager, state } from '../store'
+import { isManager } from '../store'
 
 const list = ref([])
 const loading = ref(false)
@@ -29,7 +29,7 @@ async function create() {
     return
   }
   try {
-    await http.post('/complaints', { userId: state.user.id, content: form.content.trim() })
+    await http.post('/complaints', { content: form.content.trim() })
     ElMessage.success('投诉已提交，店长处理后会显示处理结果')
     form.content = ''
     await load()
@@ -51,7 +51,6 @@ async function submitHandle() {
   }
   try {
     await http.post(`/complaints/${dialog.row.id}/handle`, {
-      handlerId: state.user.id,
       result: dialog.result.trim()
     })
     ElMessage.success('已标记为已处理')

@@ -75,14 +75,18 @@ public class PricingService {
             return null;
         }
         SeatService.Room room = seats.room();
-        jdbc.update("UPDATE room SET current_price = ?, updated_at = ? WHERE id = ?",
-                now.expectedPrice(), clock.now(), room.id());
+        int changed = jdbc.update("UPDATE room SET current_price = ?, updated_at = ? WHERE id = ? AND current_price = ?",
+                now.expectedPrice(), clock.now(), room.id(), now.currentPrice());
+        if (changed == 0) {
+            return null;
+        }
         jdbc.update("""
                 INSERT INTO price_change (room_id, occupied, total_seats, occupancy_rate, old_price, new_price, operator, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, room.id(), now.occupied(), now.total(), now.occupancyRate(),
                 now.currentPrice(), now.expectedPrice(), operatorName, clock.now());
-        return latest();
+        Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        return jdbc.queryForObject("SELECT * FROM price_change WHERE id = ?", MAPPER, id);
     }
 
     public PriceChange latest() {
@@ -100,7 +104,7 @@ public class PricingService {
 
     /** 按日导出 CSV（含占用数、总数、上座率、原价、新价、操作人、时间）。 */
     public String exportCsv(String date) {
-        String day = date == null || date.isBlank() ? LocalDateTime.now().format(FMT) : date;
+        String day = date == null || date.isBlank() ? clock.now().format(FMT) : date;
         List<PriceChange> list = changes(day);
         if (list.isEmpty()) {
             throw new BizException(day + " 没有变价记录，未超过 80% 不产生调价记录");

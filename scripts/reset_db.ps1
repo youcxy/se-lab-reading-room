@@ -6,7 +6,6 @@ param(
     [string]$DbUser = "root",
     [string]$DbPassword = "Root@123456",
     [string]$DbName = "reading_room",
-    [string]$Base = "http://127.0.0.1:8080",
     [switch]$Demo
 )
 
@@ -23,12 +22,5 @@ function Run-Sql([string]$file) {
 
 Run-Sql "sql\init.sql"
 if ($Demo) { Run-Sql "sql\test_data.sql" }
-
-try {
-    Invoke-RestMethod -Method Post -Uri "$Base/api/clock/reset" -ContentType "application/json" | Out-Null
-    Write-Output "[ok] sim clock reset"
-} catch {
-    Write-Output "[skip] backend not reachable, clock reset skipped"
-}
 
 Write-Output "database reset done: reading_room = 1 room / 10 seats / 7 users / price 4.00"

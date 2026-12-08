@@ -12,8 +12,8 @@ const navs = [
   { path: '/seats', label: '座位与预约' },
   { path: '/me', label: '我的记录' },
   { path: '/complaints', label: '投诉处理' },
-  { path: '/dashboard', label: '店长看板' },
-  { path: '/pricing', label: '上座率与调价' }
+  { path: '/dashboard', label: '店长看板', managerOnly: true },
+  { path: '/pricing', label: '上座率与调价', managerOnly: true }
 ]
 
 async function tick() {
@@ -29,6 +29,7 @@ async function advance(minutes) {
   try {
     const clock = await http.put('/clock', { advanceMinutes: minutes })
     state.businessTime = clock.businessTime
+    state.clockRevision++
     ElMessage.success(`模拟时间已推进 ${minutes} 分钟`)
   } catch (e) {
     ElMessage.error(e.message)
@@ -42,6 +43,7 @@ async function resetClock() {
   try {
     const clock = await http.post('/clock/reset', {})
     state.businessTime = clock.businessTime
+    state.clockRevision++
     ElMessage.success('模拟时间已恢复为服务器时间')
   } catch (e) {
     ElMessage.error(e.message)
@@ -50,9 +52,14 @@ async function resetClock() {
   }
 }
 
-function doLogout() {
-  logout()
-  router.push('/login')
+async function doLogout() {
+  try {
+    await http.post('/auth/logout')
+    logout()
+    router.push('/login')
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
 }
 
 onMounted(tick)
@@ -66,17 +73,17 @@ onMounted(tick)
         <span class="title">智能共享自习室管理系统</span>
       </div>
 
-      <el-menu mode="horizontal" :ellipsis="false" router :default-active="$route.path" class="menu">
-        <el-menu-item v-for="nav in navs" :key="nav.path" :index="nav.path">
+      <el-menu v-if="state.user" mode="horizontal" :ellipsis="false" router :default-active="$route.path" class="menu">
+        <el-menu-item v-for="nav in navs.filter((item) => !item.managerOnly || isManager)" :key="nav.path" :index="nav.path">
           {{ nav.label }}
         </el-menu-item>
       </el-menu>
 
       <div class="right">
-        <el-tooltip content="页面上的模拟时间只影响业务时间，不改服务器时间" placement="bottom">
+        <el-tooltip v-if="state.user" content="推进全站业务时间，所有到期且尚未签到的预约都会被处理。" placement="bottom">
           <el-tag type="info" class="clock">{{ state.businessTime || '业务时间加载中' }}</el-tag>
         </el-tooltip>
-        <el-button-group>
+        <el-button-group v-if="isManager">
           <el-button size="small" :loading="advancing" @click="advance(15)">+15 分钟</el-button>
           <el-button size="small" :loading="advancing" @click="advance(30)">+30 分钟</el-button>
           <el-button size="small" :loading="advancing" @click="resetClock">重置时间</el-button>
@@ -92,7 +99,7 @@ onMounted(tick)
     </el-header>
 
     <el-main class="app-main">
-      <router-view />
+      <router-view v-if="state.user || $route.meta.public" />
     </el-main>
 
     <el-footer class="app-footer">
@@ -113,7 +120,10 @@ body {
   gap: 16px;
   background: #fff;
   border-bottom: 1px solid #e4e7ed;
-  height: 60px;
+  height: auto;
+  min-height: 60px;
+  flex-wrap: wrap;
+  padding-block: 8px;
 }
 .brand {
   display: flex;
@@ -139,13 +149,14 @@ body {
 }
 .menu {
   border-bottom: none;
-  flex: 1;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
 }
 .right {
   display: flex;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
+  flex-wrap: wrap;
 }
 .clock {
   font-family: Consolas, monospace;

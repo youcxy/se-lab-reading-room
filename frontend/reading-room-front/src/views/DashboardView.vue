@@ -1,7 +1,8 @@
 <script setup>
-import { onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { onMounted, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../api'
+import { refreshClock, state } from '../store'
 
 const range = ref([])
 const summary = ref(null)
@@ -29,7 +30,7 @@ async function load() {
   }
 }
 
-const kindText = { USAGE: '按分钟', OVERTIME: '超时违约金', DAY_CARD: '包天卡' }
+const kindText = { USAGE: '按分钟', OVERTIME: '超时违约金', DAY_CARD: '包天卡', MONTHLY_CARD: '购买月卡' }
 
 // 云函数面板：手工触发定时触发器与手工调用计费函数，用于演示“定时与手工结果一致”
 const quoteMinutes = ref(30)
@@ -72,8 +73,8 @@ async function runTimeout() {
   busyTimeout.value = true
   try {
     timeoutResult.value = await http.post('/timeout/run')
-    if (timeoutResult.value && timeoutResult.value.handled > 0) {
-      ElMessage.success(`已释放 ${timeoutResult.value.handled} 个预约后 15 分钟未签到的座位`)
+    if (timeoutResult.value > 0) {
+      ElMessage.success(`已释放 ${timeoutResult.value} 个预约后 15 分钟未签到的座位`)
     } else {
       ElMessage.info('没有需要释放的超时座位（重复触发不会产生第二条记录）')
     }
@@ -85,9 +86,48 @@ async function runTimeout() {
   }
 }
 
+const demoResetEnabled = ref(false)
+const resettingDemo = ref(false)
+
+async function loadDemoResetStatus() {
+  try {
+    demoResetEnabled.value = await http.get('/demo/reset')
+  } catch {
+    demoResetEnabled.value = false
+  }
+}
+
+async function resetDemo() {
+  try {
+    await ElMessageBox.confirm(
+      '将清空本测试站所有预约、账单、信用流水、投诉和调价记录，并恢复座位、账号状态和模拟时间。账号和密码仍可使用。此操作无法在页面撤销。',
+      '恢复演示数据',
+      { type: 'warning', confirmButtonText: '确认恢复', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  resettingDemo.value = true
+  try {
+    await http.post('/demo/reset')
+    range.value = []
+    timeoutResult.value = null
+    ElMessage.success('演示数据已恢复')
+    await refreshClock()
+    state.clockRevision++
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    resettingDemo.value = false
+  }
+}
+
+watch(() => state.clockRevision, () => load())
+
 onMounted(() => {
   load()
   loadCloudStatus()
+  loadDemoResetStatus()
 })
 </script>
 
@@ -108,6 +148,8 @@ onMounted(() => {
               style="width: 260px"
             />
             <el-button size="small" type="primary" @click="load">查询</el-button>
+            <el-button v-if="demoResetEnabled" size="small" type="danger" plain :loading="resettingDemo"
+                       @click="resetDemo">恢复演示数据</el-button>
           </div>
         </div>
       </template>
@@ -169,18 +211,18 @@ onMounted(() => {
           />
         </el-col>
         <el-col :span="12">
-          <p class="label">② 手工触发“释放超时座位”定时任务（与每日定时触发器同一逻辑）</p>
+          <p class="label">② 超时释放测试</p>
           <div class="inline">
-            <el-button size="small" type="warning" :loading="busyTimeout" @click="runTimeout">手工触发一次</el-button>
-            <span v-if="timeoutResult" class="result">
-              本次处理 {{ timeoutResult.handled }} 条，信用扣分与违约金已按 15 分钟规则处理
+            <el-button size="small" type="warning" :loading="busyTimeout" @click="runTimeout">扫描全站已到期预约</el-button>
+            <span v-if="timeoutResult !== null" class="result">
+              本次处理 {{ timeoutResult }} 条，信用扣分与违约金已按 15 分钟规则处理
             </span>
           </div>
           <el-alert
             style="margin-top: 8px"
             type="info"
             :closable="false"
-            title="同一超时事件重复触发不会新增账单或信用流水（由唯一键保证）"
+            title="模拟时间影响整间自习室。只有已到期且尚未签到的预约会被释放。"
           />
         </el-col>
       </el-row>

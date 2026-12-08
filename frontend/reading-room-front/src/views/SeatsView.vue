@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../api'
 import { refreshUser, state, statusText } from '../store'
@@ -9,6 +9,8 @@ const seats = ref([])
 const mine = ref([])
 const loading = ref(false)
 const busy = ref(0)
+
+const negativeBalance = computed(() => state.user?.role !== 'MANAGER' && Number(state.user?.balance) < 0)
 
 const occupied = computed(() => seats.value.filter((s) => s.status !== 'FREE').length)
 const rate = computed(() => (seats.value.length ? occupied.value / seats.value.length : 0))
@@ -30,19 +32,24 @@ function seatType(seat) {
   return 'danger'
 }
 
-async function load() {
-  loading.value = true
+let refreshing = false
+let pollId
+
+async function load(background = false) {
+  if (background && (refreshing || busy.value)) return
+  refreshing = true
+  loading.value = !background
   try {
-    const [roomData, seatData] = await Promise.all([http.get('/room'), http.get('/seats')])
+    const [roomData, seatData, reservations] = await Promise.all([
+      http.get('/room'), http.get('/seats'), http.get('/reservations'), refreshUser()
+    ])
     room.value = roomData
     seats.value = seatData
-    if (state.user) {
-      mine.value = await http.get('/reservations', { params: { userId: state.user.id } })
-      await refreshUser()
-    }
+    mine.value = reservations
   } catch (e) {
-    ElMessage.error(e.message)
+    if (!background) ElMessage.error(e.message)
   } finally {
+    refreshing = false
     loading.value = false
   }
 }
@@ -52,14 +59,15 @@ async function act(seat, action, okText) {
   busy.value = seat.id
   try {
     if (action === 'reserve') {
-      await http.post(`/seats/${seat.id}/reserve`, { userId: state.user.id })
+      await http.post(`/seats/${seat.id}/reserve`)
     } else {
-      await http.post(`/reservations/${active.id}/${action}`, { userId: state.user.id })
+      await http.post(`/reservations/${active.id}/${action}`)
     }
     ElMessage.success(okText)
     await load()
   } catch (e) {
     ElMessage.error(e.message)
+    await load()
   } finally {
     busy.value = 0
   }
@@ -69,7 +77,7 @@ async function checkout(seat) {
   const active = activeBySeat.value[seat.id]
   busy.value = seat.id
   try {
-    const bill = await http.post(`/reservations/${active.id}/checkout`, { userId: state.user.id })
+    const bill = await http.post(`/reservations/${active.id}/checkout`)
     await ElMessageBox.alert(
       `本次使用 ${bill.minutes} 分钟，单价 ${bill.unitPrice} 元/小时，合计 ${bill.amount} 元` +
         `（来源：${bill.source === 'CLOUD' ? '华为云函数工作流计算' : '本地兜底计算'}，券类型 ${bill.cardType}）`,
@@ -79,12 +87,19 @@ async function checkout(seat) {
     await load()
   } catch (e) {
     ElMessage.error(e.message)
+    await load()
   } finally {
     busy.value = 0
   }
 }
 
-onMounted(load)
+watch(() => state.clockRevision, () => load())
+
+onMounted(() => {
+  load()
+  pollId = window.setInterval(() => load(true), 5000)
+})
+onUnmounted(() => window.clearInterval(pollId))
 </script>
 
 <template>
@@ -120,7 +135,7 @@ onMounted(load)
               <el-button
                 type="primary"
                 size="small"
-                :disabled="state.user.credit < 60 || busy === seat.id"
+                :disabled="state.user.credit < 60 || negativeBalance || busy === seat.id"
                 @click="act(seat, 'reserve', '预约成功，15 分钟内签到')"
               >
                 预约
@@ -165,6 +180,7 @@ onMounted(load)
       <span v-if="state.user && state.user.monthlyExpireDate">月卡到期：{{ state.user.monthlyExpireDate }}</span>
       <span v-else-if="state.user && state.user.dayPassDate">包天卡日期：{{ state.user.dayPassDate }}</span>
       <span v-else>无有效卡券（按分钟计费）</span>
+      <span v-if="negativeBalance" class="warn">余额为负，不能预约座位</span>
       <span v-if="state.user && state.user.credit < 60" class="warn">信用低于 60，不能预约座位</span>
     </el-card>
   </div>
