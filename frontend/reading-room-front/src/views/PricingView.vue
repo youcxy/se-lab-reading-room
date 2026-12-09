@@ -8,13 +8,15 @@ const status = ref(null)
 const changes = ref([])
 const loading = ref(false)
 const busy = ref(false)
+const date = ref(null)
+const manualPrice = ref(null)
 
 const ratePercent = computed(() => (status.value ? (Number(status.value.occupancyRate) * 100) : 0))
 
 async function load() {
   loading.value = true
   try {
-    const [s, c] = await Promise.all([http.get('/pricing/status'), http.get('/pricing/changes')])
+    const [s, c] = await Promise.all([http.get('/pricing/status'), http.get('/pricing/changes', { params: { date: date.value || undefined } })])
     status.value = s
     changes.value = c
   } catch (e) {
@@ -41,8 +43,22 @@ async function adjust() {
   }
 }
 
+async function setPrice() {
+  busy.value = true
+  try {
+    const change = await http.put('/pricing/current', { price: manualPrice.value })
+    ElMessage.success(change ? '单价已更新' : '单价保持不变')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    busy.value = false
+  }
+}
+
 function exportCsv() {
-  window.open('/api/pricing/changes/export', '_blank')
+  const query = date.value ? `?date=${encodeURIComponent(date.value)}` : ''
+  window.open(`/api/pricing/changes/export${query}`, '_blank', 'noopener')
 }
 
 watch(() => state.clockRevision, () => load())
@@ -61,11 +77,15 @@ onMounted(load)
             <el-button size="small" type="primary" :loading="busy" @click="adjust">
               按当前上座率调价
             </el-button>
-            <el-button size="small" @click="exportCsv">导出变价记录 CSV</el-button>
           </div>
         </div>
       </template>
 
+      <el-space wrap style="margin-bottom: 16px">
+        <span>手动设置当前单价（元/小时）</span>
+        <el-input-number v-model="manualPrice" :min="0.01" :max="9999.99" :precision="2" />
+        <el-button :loading="busy" :disabled="manualPrice == null" @click="setPrice">保存单价</el-button>
+      </el-space>
       <el-row v-if="status" :gutter="12">
         <el-col :span="4"><el-statistic title="占用座位" :value="status.occupied" /></el-col>
         <el-col :span="4"><el-statistic title="座位总数" :value="status.total" /></el-col>
@@ -89,7 +109,13 @@ onMounted(load)
     </el-card>
 
     <el-card style="margin-top: 12px">
-      <template #header>变价记录（每次变价一条，可按日导出）</template>
+      <template #header>
+        <el-space wrap>
+          <span>变价记录</span>
+          <el-date-picker v-model="date" type="date" placeholder="筛选日期" value-format="YYYY-MM-DD" @change="load" />
+          <el-button size="small" @click="exportCsv">导出所选日期 CSV</el-button>
+        </el-space>
+      </template>
       <el-table :data="changes" size="small" empty-text="还没有变价记录">
         <el-table-column prop="id" label="编号" width="70" />
         <el-table-column prop="occupied" label="占用数" width="90" />
@@ -107,7 +133,7 @@ onMounted(load)
       <ul class="rules">
         <li>上座率 = 占用座位数 ÷ 座位总数，超过 80% 时单价 ×1.2（9 / 10 = 90%，4.00 → 4.80）。</li>
         <li>未超过 80% 时不涨价，也不产生变价记录。</li>
-        <li>涨价只适用于涨价之后新开始的使用：预约时会把当时单价快照写入预约，中途涨价不影响已开始的计费。</li>
+        <li>涨价只适用于涨价之后新开始的使用：签到时会锁定当前单价，中途涨价不影响已开始的计费。</li>
         <li>导出内容包含占用数、座位总数、调整后单价，可交给店长按日核对。</li>
       </ul>
     </el-card>

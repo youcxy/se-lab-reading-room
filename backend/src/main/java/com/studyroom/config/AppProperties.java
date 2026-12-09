@@ -33,7 +33,8 @@ public record AppProperties(Billing billing, Cloud cloud) {
             String functionUrn,
             String functionName,
             String region,
-            String sdkEndpoint) {
+            String sdkEndpoint,
+            boolean ecsAgency) {
 
         private static boolean has(String v) {
             return v != null && !v.isBlank();
@@ -41,7 +42,7 @@ public record AppProperties(Billing billing, Cloud cloud) {
 
         /** 是否启用「AK/SK 直调 FunctionGraph」。密钥只来自环境变量，不进仓库。 */
         public boolean sdkEnabled() {
-            return has(ak) && has(sk) && has(projectId) && has(resolvedUrn());
+            return (ecsAgency || has(ak) && has(sk)) && has(projectId) && has(resolvedUrn());
         }
 
         public String resolvedRegion() {

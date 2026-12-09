@@ -59,9 +59,4 @@ done
 echo
 echo "--- GET /api/cloud/status ---"
 curl -s --max-time 8 http://127.0.0.1/api/cloud/status; echo
-echo "--- POST /api/cloud/quote (4.00 x 30) ---"
-curl -s --max-time 12 -X POST -H 'Content-Type: application/json' \
-  -d '{"unitPrice":4.00,"minutes":30}' http://127.0.0.1/api/cloud/quote; echo
-echo
-echo "判定：mode=FUNCTIONGRAPH_AKSK 且 source=CLOUD、detail 含「华为云 FunctionGraph 同步执行」即为真云端。"
-echo "若 source=LOCAL，看 detail 里的错误码，对照 docs/GitHub与华为云配置步骤.md 第八章排错表。"
+echo "在网页用店长账号登录，从看板提交 4.00 元/小时、30 分钟的报价，核对来源和 2.00 元的金额。"

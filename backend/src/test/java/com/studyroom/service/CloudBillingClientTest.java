@@ -15,7 +15,7 @@ class CloudBillingClientTest {
 
     private static AppProperties.Cloud cloud(String endpoint, String ak, String sk,
                                              String projectId, String urn) {
-        return new AppProperties.Cloud(endpoint, 3000, ak, sk, projectId, urn, null, "cn-north-4", null);
+        return new AppProperties.Cloud(endpoint, 3000, ak, sk, projectId, urn, null, "cn-north-4", null, false);
     }
 
     @Test
@@ -68,7 +68,7 @@ class CloudBillingClientTest {
     @DisplayName("通路：只给函数名时自动拼 URN，AK/SK 齐全即切到真云端")
     void statusSdkWithFunctionName() {
         AppProperties.Cloud c = new AppProperties.Cloud(
-                "", 3000, "AK_TEST", "SK_TEST", "project-123", null, "billing-func", "cn-north-4", null);
+                "", 3000, "AK_TEST", "SK_TEST", "project-123", null, "billing-func", "cn-north-4", null, false);
         assertEquals("urn:fss:cn-north-4:project-123:function:default:billing-func:latest", c.resolvedUrn());
         assertTrue(c.sdkEnabled());
         CloudBillingClient client = new CloudBillingClient(new AppProperties(null, c));

@@ -10,10 +10,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -21,6 +24,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api")
 public class PricingController {
+
+    public record PriceRequest(BigDecimal price) {
+    }
 
     private final PricingService pricing;
     private final SessionAuth auth;
@@ -40,6 +46,11 @@ public class PricingController {
     public ApiResult<PricingService.PriceChange> adjust(HttpServletRequest request) {
         UserService.User operator = auth.requireManager(request);
         return ApiResult.ok(pricing.apply(operator.id(), operator.displayName()));
+    }
+
+    @PutMapping("/pricing/current")
+    public ApiResult<PricingService.PriceChange> setPrice(@RequestBody PriceRequest body, HttpServletRequest request) {
+        return ApiResult.ok(pricing.setCurrentPrice(body.price(), auth.requireManager(request).displayName()));
     }
 
     @GetMapping("/pricing/changes")

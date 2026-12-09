@@ -164,8 +164,7 @@ if (Test-Port $FrontendPort) {
 
 # 6) verification
 $health = Invoke-RestMethod -Uri "http://127.0.0.1:$BackendPort/api/health" -TimeoutSec 5
-$quote = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$BackendPort/api/cloud/quote" `
-    -ContentType "application/json" -Body '{"unitPrice":4.00,"minutes":30}' -TimeoutSec 5
+$cloudStatus = Invoke-RestMethod -Uri "http://127.0.0.1:$BackendPort/api/cloud/status" -TimeoutSec 5
 Write-Host ""
 Write-Host "================ DEPLOYED ================"
 Write-Host "  Frontend : http://127.0.0.1:$FrontendPort/"
@@ -173,5 +172,5 @@ Write-Host "  Backend  : http://127.0.0.1:$BackendPort/api/health"
 Write-Host "  Cloud fn : http://127.0.0.1:$MockPort/health (mock)"
 Write-Host "  Accounts : s001 / s003 / s004 / s005 / m001 / a001 , password 123456"
 Write-Host ("  Health   : " + ($health | ConvertTo-Json -Compress -Depth 5))
-Write-Host ("  Quote    : " + ($quote | ConvertTo-Json -Compress -Depth 5))
+Write-Host ("  Cloud    : " + ($cloudStatus | ConvertTo-Json -Compress -Depth 5))
 Write-Host "========================================="

@@ -42,6 +42,7 @@ app:
     region: ${FG_SDK_REGION:cn-north-4}
     # 仅本地联调覆盖 SDK endpoint 时使用，正式部署留空
     sdk-endpoint: ${FG_SDK_ENDPOINT:}
+    ecs-agency: ${FG_SDK_ECS_AGENCY:false}
 
 logging:
   level:

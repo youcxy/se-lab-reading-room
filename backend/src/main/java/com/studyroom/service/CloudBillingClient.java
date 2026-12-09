@@ -3,6 +3,8 @@ package com.studyroom.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huaweicloud.sdk.core.auth.BasicCredentials;
+import com.huaweicloud.sdk.core.auth.ICredential;
+import com.huaweicloud.sdk.core.auth.MetadataCredentialProvider;
 import com.huaweicloud.sdk.core.exception.ServiceResponseException;
 import com.huaweicloud.sdk.core.http.HttpConfig;
 import com.huaweicloud.sdk.core.region.Region;
@@ -67,7 +69,7 @@ public class CloudBillingClient {
             return new Status("LOCAL", null, null, false, null);
         }
         String endpoint = (c.endpoint() == null || c.endpoint().isBlank()) ? null : c.endpoint();
-        String mode = c.sdkEnabled() ? "FUNCTIONGRAPH_AKSK"
+        String mode = c.sdkEnabled() ? (c.ecsAgency() ? "FUNCTIONGRAPH_ECS_AGENCY" : "FUNCTIONGRAPH_AKSK")
                 : endpoint != null ? "HTTP_ENDPOINT" : "LOCAL";
         return new Status(mode, c.resolvedRegion(), c.resolvedUrn(),
                 c.ak() != null && !c.ak().isBlank(), endpoint);
@@ -120,10 +122,17 @@ public class CloudBillingClient {
             synchronized (this) {
                 result = sdkClient;
                 if (result == null) {
-                    BasicCredentials credentials = new BasicCredentials()
-                            .withAk(c.ak())
-                            .withSk(c.sk())
-                            .withProjectId(c.projectId());
+                    ICredential credentials;
+                    if (c.ecsAgency()) {
+                        var provider = MetadataCredentialProvider.basic();
+                        provider.setProjectId(c.projectId());
+                        credentials = provider.getCredentials();
+                    } else {
+                        credentials = new BasicCredentials()
+                                .withAk(c.ak())
+                                .withSk(c.sk())
+                                .withProjectId(c.projectId());
+                    }
                     int seconds = Math.max(5, (c.timeoutMs() + 999) / 1000);
                     HttpConfig config = HttpConfig.getDefaultHttpConfig().withTimeout(seconds);
                     String override = c.sdkEndpoint();

@@ -149,7 +149,8 @@ public class ReservationService {
             releaseOverdue(res, now);
             return requireCurrent(reservationId);
         }
-        jdbc.update("UPDATE reservation SET status = 'IN_USE', checkin_at = ? WHERE id = ?", now, res.id());
+        jdbc.update("UPDATE reservation SET status = 'IN_USE', checkin_at = ?, unit_price = ? WHERE id = ?",
+                now, seats.room().currentPrice(), res.id());
         seats.markInUse(res.seatId(), userId);
         return require(reservationId);
     }

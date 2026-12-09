@@ -17,16 +17,22 @@ import json
 import os
 import urllib.request
 
-BACKEND_BASE = os.environ.get("BACKEND_BASE", "http://127.0.0.1:8080").rstrip("/")
-TRIGGER_TOKEN = os.environ.get("TRIGGER_TOKEN", "")
+def _setting(context, name, default):
+    if context is not None and hasattr(context, "getUserData"):
+        value = context.getUserData(name)
+        if value is not None:
+            return value
+    return os.environ.get(name, default)
 
 
 def handler(event, context):
-    url = BACKEND_BASE + "/api/timeout/run"
+    backend_base = _setting(context, "BACKEND_BASE", "http://127.0.0.1:8080").rstrip("/")
+    trigger_token = _setting(context, "TRIGGER_TOKEN", "")
+    url = backend_base + "/api/timeout/run"
     request = urllib.request.Request(url, data=b"{}", method="POST")
     request.add_header("Content-Type", "application/json")
-    if TRIGGER_TOKEN:
-        request.add_header("X-Trigger-Token", TRIGGER_TOKEN)
+    if trigger_token:
+        request.add_header("X-Trigger-Token", trigger_token)
     try:
         with urllib.request.urlopen(request, timeout=30) as resp:
             raw = resp.read().decode("utf-8")

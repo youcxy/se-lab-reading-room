@@ -9,10 +9,12 @@ const seats = ref([])
 const mine = ref([])
 const loading = ref(false)
 const busy = ref(0)
+const poweredReservations = ref({})
+const isAdmin = computed(() => state.user?.role === 'ADMIN')
 
 const negativeBalance = computed(() => state.user?.role !== 'MANAGER' && Number(state.user?.balance) < 0)
 
-const occupied = computed(() => seats.value.filter((s) => s.status !== 'FREE').length)
+const occupied = computed(() => seats.value.filter((s) => ['RESERVED', 'IN_USE'].includes(s.status)).length)
 const rate = computed(() => (seats.value.length ? occupied.value / seats.value.length : 0))
 
 const activeBySeat = computed(() => {
@@ -73,6 +75,24 @@ async function act(seat, action, okText) {
   }
 }
 
+async function toggleMaintenance(seat) {
+  busy.value = seat.id
+  try {
+    await http.put(`/seats/${seat.id}/maintenance`, { maintenance: seat.status === 'FREE' })
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    busy.value = 0
+  }
+}
+
+function simulatePower(reservation) {
+  const enabled = !poweredReservations.value[reservation.id]
+  poweredReservations.value[reservation.id] = enabled
+  ElMessage.success(enabled ? '模拟通电成功' : '模拟断电成功')
+}
+
 async function checkout(seat) {
   const active = activeBySeat.value[seat.id]
   busy.value = seat.id
@@ -131,7 +151,13 @@ onUnmounted(() => window.clearInterval(pollId))
           </div>
 
           <div class="seat-actions">
-            <template v-if="seat.status === 'FREE'">
+            <template v-if="isAdmin && ['FREE', 'MAINTENANCE'].includes(seat.status)">
+              <el-button size="small" :loading="busy === seat.id" @click="toggleMaintenance(seat)">
+                {{ seat.status === 'FREE' ? '设为维护' : '恢复空闲' }}
+              </el-button>
+            </template>
+            <span v-else-if="seat.status === 'MAINTENANCE'" class="taken">维护中，暂停预约</span>
+            <template v-else-if="seat.status === 'FREE'">
               <el-button
                 type="primary"
                 size="small"
@@ -153,6 +179,10 @@ onUnmounted(() => window.clearInterval(pollId))
                 签到
               </el-button>
               <template v-if="activeBySeat[seat.id].status === 'IN_USE'">
+                <el-button size="small" @click="ElMessage.success('模拟开门成功')">模拟开门</el-button>
+                <el-button size="small" @click="simulatePower(activeBySeat[seat.id])">
+                  {{ poweredReservations[activeBySeat[seat.id].id] ? '模拟断电' : '模拟通电' }}
+                </el-button>
                 <el-button size="small" :loading="busy === seat.id" @click="act(seat, 'leave', '已暂离，座位仍占用')">
                   暂离
                 </el-button>

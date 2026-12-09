@@ -74,9 +74,26 @@ public class PricingService {
         if (!now.shouldChange()) {
             return null;
         }
+        return changePrice(now, now.expectedPrice(), operatorName);
+    }
+
+    @Transactional
+    public PriceChange setCurrentPrice(BigDecimal price, String operatorName) {
+        if (price == null || price.signum() <= 0 || price.scale() > 2
+                || price.compareTo(new BigDecimal("9999.99")) > 0) {
+            throw new BizException("请输入 0.01 到 9999.99 之间且最多两位小数的单价");
+        }
+        PriceStatus now = status();
+        if (now.currentPrice().compareTo(price) == 0) {
+            return null;
+        }
+        return changePrice(now, price, operatorName);
+    }
+
+    private PriceChange changePrice(PriceStatus now, BigDecimal price, String operatorName) {
         SeatService.Room room = seats.room();
         int changed = jdbc.update("UPDATE room SET current_price = ?, updated_at = ? WHERE id = ? AND current_price = ?",
-                now.expectedPrice(), clock.now(), room.id(), now.currentPrice());
+                price, clock.now(), room.id(), now.currentPrice());
         if (changed == 0) {
             return null;
         }
@@ -84,7 +101,7 @@ public class PricingService {
                 INSERT INTO price_change (room_id, occupied, total_seats, occupancy_rate, old_price, new_price, operator, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, room.id(), now.occupied(), now.total(), now.occupancyRate(),
-                now.currentPrice(), now.expectedPrice(), operatorName, clock.now());
+                now.currentPrice(), price, operatorName, clock.now());
         Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         return jdbc.queryForObject("SELECT * FROM price_change WHERE id = ?", MAPPER, id);
     }
@@ -107,7 +124,7 @@ public class PricingService {
         String day = date == null || date.isBlank() ? clock.now().format(FMT) : date;
         List<PriceChange> list = changes(day);
         if (list.isEmpty()) {
-            throw new BizException(day + " 没有变价记录，未超过 80% 不产生调价记录");
+            throw new BizException(day + " 没有变价记录");
         }
         StringBuilder sb = new StringBuilder();
         sb.append("序号,日期时间,占用数,座位总数,上座率,原价,新价,操作人\n");

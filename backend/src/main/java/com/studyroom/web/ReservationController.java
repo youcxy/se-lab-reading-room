@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,14 +33,16 @@ public class ReservationController {
     private final ReservationService reservations;
     private final CloudBillingClient cloud;
     private final SessionAuth auth;
-    private final String triggerToken;
+    private final byte[] triggerTokenHash;
 
     public ReservationController(ReservationService reservations, CloudBillingClient cloud,
-                                 SessionAuth auth, @Value("${STUDY_TIMEOUT_TRIGGER_TOKEN:}") String triggerToken) {
+                                 SessionAuth auth, @Value("${STUDY_TIMEOUT_TRIGGER_TOKEN:}") String triggerToken,
+                                 @Value("${STUDY_TIMEOUT_TRIGGER_TOKEN_SHA256:}") String triggerTokenHash) {
         this.reservations = reservations;
         this.cloud = cloud;
         this.auth = auth;
-        this.triggerToken = triggerToken;
+        this.triggerTokenHash = !triggerTokenHash.isBlank() ? HexFormat.of().parseHex(triggerTokenHash)
+                : triggerToken.isBlank() ? new byte[0] : sha256(triggerToken);
     }
 
     @GetMapping("/reservations")
@@ -89,8 +93,7 @@ public class ReservationController {
     @PostMapping("/timeout/run")
     public ApiResult<Integer> runTimeout(HttpServletRequest request,
                                          @RequestHeader(value = "X-Trigger-Token", defaultValue = "") String suppliedToken) {
-        if (triggerToken.isBlank() || !MessageDigest.isEqual(
-                triggerToken.getBytes(StandardCharsets.UTF_8), suppliedToken.getBytes(StandardCharsets.UTF_8))) {
+        if (triggerTokenHash.length == 0 || !MessageDigest.isEqual(triggerTokenHash, sha256(suppliedToken))) {
             auth.requireManager(request);
         }
         return ApiResult.ok(reservations.releaseOverdueAll());
@@ -98,7 +101,8 @@ public class ReservationController {
 
     /** 页面上的“云端计算”按钮也走这里，便于演示云函数可用与不可用两种情况。 */
     @PostMapping("/cloud/quote")
-    public ApiResult<CloudBillingClient.Quote> quote(@RequestBody QuoteRequest req) {
+    public ApiResult<CloudBillingClient.Quote> quote(@RequestBody QuoteRequest req, HttpServletRequest request) {
+        auth.requireManager(request);
         return ApiResult.ok(cloud.quote(req.unitPrice(), req.minutes()));
     }
 
@@ -107,4 +111,12 @@ public class ReservationController {
     public ApiResult<CloudBillingClient.Status> cloudStatus() {
         return ApiResult.ok(cloud.status());
     }
+    private static byte[] sha256(String token) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
 }

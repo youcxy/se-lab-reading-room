@@ -4,7 +4,11 @@ import com.studyroom.common.ApiResult;
 import com.studyroom.service.ReservationService;
 import com.studyroom.service.SeatService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,6 +22,9 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api")
 public class SeatController {
+
+    public record MaintenanceRequest(boolean maintenance) {
+    }
 
     private final SeatService seats;
     private final ReservationService reservations;
@@ -46,6 +53,16 @@ public class SeatController {
     @GetMapping("/seats")
     public ApiResult<List<SeatService.Seat>> seats() {
         return ApiResult.ok(seats.seats());
+    }
+
+    @PutMapping("/seats/{seatId}/maintenance")
+    public ApiResult<Void> maintenance(@PathVariable long seatId, @RequestBody MaintenanceRequest body,
+                                       HttpServletRequest request) {
+        if (!"ADMIN".equals(auth.requireUser(request).role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员可维护座位");
+        }
+        seats.setMaintenance(seatId, body.maintenance());
+        return ApiResult.ok();
     }
 
     @PostMapping("/seats/{seatId}/reserve")

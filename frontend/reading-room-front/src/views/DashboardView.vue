@@ -42,6 +42,7 @@ const busyTimeout = ref(false)
 // 云端计费通路自检：区分「真·FunctionGraph」与「本地模拟器」，便于答辩录屏取证
 const cloudStatus = ref(null)
 const cloudModeText = {
+  FUNCTIONGRAPH_ECS_AGENCY: '华为云 FunctionGraph（ECS 委托）',
   FUNCTIONGRAPH_AKSK: '华为云 FunctionGraph（AK/SK 直调）',
   HTTP_ENDPOINT: 'HTTP 端点（本地模拟器 / APIG）',
   LOCAL: '本地计算（未配置云端）'
@@ -187,7 +188,7 @@ onMounted(() => {
         <div class="head">
           <span>云函数（FunctionGraph）演示</span>
           <el-tag v-if="cloudStatus" size="small"
-                  :type="cloudStatus.mode === 'FUNCTIONGRAPH_AKSK' ? 'success' : 'warning'">
+                  :type="cloudStatus.mode.startsWith('FUNCTIONGRAPH_') ? 'success' : 'warning'">
             当前通路：{{ cloudModeText[cloudStatus.mode] || cloudStatus.mode }}
           </el-tag>
         </div>

@@ -205,8 +205,6 @@ ok '后端已就绪'
 info '[6/7] 端到端自检...'
 printf '  首页(80)        : '; curl -s -o /dev/null -w '%{http_code}\n' --max-time 8 http://127.0.0.1/ || true
 printf '  /api/health(80) : '; curl -s --max-time 8 http://127.0.0.1/api/health || true; echo
-printf '  云端计费        : '; curl -s --max-time 8 -X POST -H 'Content-Type: application/json' \
-  -d '{"unitPrice":4.00,"minutes":30}' http://127.0.0.1/api/cloud/quote || true; echo
 printf '  计费通路        : '; curl -s --max-time 8 http://127.0.0.1/api/cloud/status || true; echo
 
 # ---------------------------------------------------------------------------

@@ -56,7 +56,7 @@ public class SeatService {
     }
 
     public int occupiedCount() {
-        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM seat WHERE status <> 'FREE'", Integer.class);
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM seat WHERE status IN ('RESERVED', 'IN_USE')", Integer.class);
         return n == null ? 0 : n;
     }
 
@@ -71,6 +71,17 @@ public class SeatService {
                 userId, seatId);
         if (rows == 0) {
             throw new BizException("该座位刚被他人占用，请刷新后重试");
+        }
+    }
+
+    public void setMaintenance(long seatId, boolean maintenance) {
+        String expected = maintenance ? "FREE" : "MAINTENANCE";
+        String target = maintenance ? "MAINTENANCE" : "FREE";
+        int changed = jdbc.update("""
+                UPDATE seat SET status = ? WHERE id = ? AND status = ? AND current_user_id IS NULL
+                """, target, seatId, expected);
+        if (changed == 0) {
+            throw new BizException("座位状态已变更，只有空闲或维护中的座位可以切换");
         }
     }
 
