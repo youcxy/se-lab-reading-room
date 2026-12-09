@@ -93,14 +93,30 @@ function simulatePower(reservation) {
   ElMessage.success(enabled ? '模拟通电成功' : '模拟断电成功')
 }
 
+function checkoutMessage(bill) {
+  const duration = `本次使用 ${bill.minutes} 分钟`
+  const amount = Number(bill.amount).toFixed(2)
+  if (bill.cardType === 'DAY') {
+    if (bill.kind === 'DAY_CARD') {
+      return `${duration}，包天卡当日首次结算，扣费 ${amount} 元。`
+    }
+    return `${duration}，包天卡当日已扣费，本次扣费 ${amount} 元。`
+  }
+  if (bill.cardType === 'MONTHLY') {
+    return `${duration}，月卡有效期内，本次扣费 ${amount} 元。`
+  }
+
+  const source = bill.source === 'CLOUD' ? '华为云函数工作流计算' : '本地兜底计算'
+  return `${duration}，按分钟计费（${bill.unitPrice} 元/小时），本次扣费 ${amount} 元。金额来源为${source}。`
+}
+
 async function checkout(seat) {
   const active = activeBySeat.value[seat.id]
   busy.value = seat.id
   try {
     const bill = await http.post(`/reservations/${active.id}/checkout`)
     await ElMessageBox.alert(
-      `本次使用 ${bill.minutes} 分钟，单价 ${bill.unitPrice} 元/小时，合计 ${bill.amount} 元` +
-        `（来源：${bill.source === 'CLOUD' ? '华为云函数工作流计算' : '本地兜底计算'}，券类型 ${bill.cardType}）`,
+      checkoutMessage(bill),
       '签退成功',
       { confirmButtonText: '知道了' }
     )
