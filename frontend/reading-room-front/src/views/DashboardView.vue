@@ -232,17 +232,17 @@ onMounted(() => {
     <el-card style="margin-top: 12px">
       <template #header>订单明细</template>
       <el-table :data="orders" size="small" empty-text="该日期区间没有订单">
-        <el-table-column prop="order_no" label="订单号" width="170" />
-        <el-table-column prop="user_name" label="用户" width="110" />
-        <el-table-column prop="seat_code" label="座位" width="80" />
+        <el-table-column prop="orderNo" label="订单号" width="170" />
+        <el-table-column prop="user" label="用户" width="110" />
+        <el-table-column prop="cardType" label="卡券" width="90" />
         <el-table-column label="类型" width="110">
           <template #default="{ row }">{{ kindText[row.kind] || row.kind }}</template>
         </el-table-column>
         <el-table-column prop="minutes" label="分钟" width="80" />
-        <el-table-column prop="unit_price" label="单价" width="90" />
+        <el-table-column prop="unitPrice" label="单价" width="90" />
         <el-table-column prop="amount" label="金额" width="100" />
         <el-table-column prop="source" label="来源" width="100" />
-        <el-table-column prop="created_at" label="时间" min-width="180" />
+        <el-table-column prop="createdAt" label="时间" min-width="180" />
       </el-table>
     </el-card>
   </div>
